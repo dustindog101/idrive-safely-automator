@@ -8,6 +8,7 @@ from typing import Any, Optional
 from idrive.config import MAX_STEPS, ROOT_DIR, STATUS_FILE
 from idrive.models import ProgressSnapshot
 from idrive.progress_display import break_is_active, progress_bar
+from idrive.throughput import format_pace_log_line, update_throughput_fields
 
 
 def _default_status() -> dict[str, Any]:
@@ -36,6 +37,15 @@ def _default_status() -> dict[str, Any]:
         "session_steps": 0,
         "max_steps": MAX_STEPS,
         "url": "",
+        "session_started_at": None,
+        "session_start_pages": 0,
+        "page_marks": [],
+        "pages_this_session": 0,
+        "session_elapsed_s": 0,
+        "pages_per_min_recent": 0.0,
+        "pages_per_min_session": 0.0,
+        "eta_minutes": None,
+        "pace_label": "",
     }
 
 
@@ -81,6 +91,8 @@ def publish_status(**fields: Any) -> dict[str, Any]:
     else:
         data["break_active"] = bool(data.get("break_active"))
 
+    update_throughput_fields(data)
+
     try:
         tmp = STATUS_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -105,7 +117,13 @@ def publish_from_snapshot(
     ch_pct = chapter_percent
     if ch_pct is not None and ch_pct <= 1:
         ch_pct = float(ch_pct) * 100
+    extra: dict[str, Any] = {}
+    if last_step == "session_start":
+        extra["session_started_at"] = datetime.now(timezone.utc).isoformat()
+        extra["session_start_pages"] = snap.page_count
+        extra["page_marks"] = []
     return publish_status(
+        **extra,
         state=state,
         course_title=snap.course_title,
         page_count=snap.page_count,
@@ -127,6 +145,35 @@ def publish_from_snapshot(
         session_steps=session_steps,
         max_steps=MAX_STEPS,
     )
+
+
+def publish_heartbeat(
+    *,
+    last_step: str = "",
+    last_message: str = "",
+    url: str = "",
+    state: str = "running",
+) -> dict[str, Any]:
+    """Light refresh for menubar during timers/video — no API call."""
+    data = load_status()
+    fields = {
+        "state": state,
+        "last_step": last_step,
+        "last_message": last_message,
+        "url": url or data.get("url", ""),
+        "course_title": data.get("course_title", ""),
+        "page_count": data.get("page_count", 0),
+        "total_pages": data.get("total_pages", 0),
+        "complete_percent": data.get("complete_percent", 0),
+        "current_level": data.get("current_level", 0),
+        "current_chapter": data.get("current_chapter", 0),
+        "current_page": data.get("current_page", 0),
+        "current_title": data.get("current_title", ""),
+        "session_started_at": data.get("session_started_at"),
+        "session_start_pages": data.get("session_start_pages", 0),
+        "page_marks": data.get("page_marks", []),
+    }
+    return publish_status(**fields)
 
 
 def format_work_summary(data: dict[str, Any]) -> str:

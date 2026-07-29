@@ -108,17 +108,21 @@ class IdriveMenuApp(rumps.App):
         self._events_cache: list = []
         self._events_mtime = 0.0
         self._status_mtime = 0.0
+        self._last_events_poll = 0.0
+        self._EVENTS_POLL_S = 10.0
 
         self.item_status = rumps.MenuItem("⚙️ Initializing…")
 
         self.menu_progress = rumps.MenuItem("📊 Course Progress")
         self.item_prog_bar = rumps.MenuItem("░░░░░░░░░░ 0%")
         self.item_prog_pages = rumps.MenuItem("• Pages: 0 / 0 (0 remaining)")
+        self.item_prog_pace = rumps.MenuItem("• Pace: warming up…")
         self.item_prog_position = rumps.MenuItem("• Position: —")
         self.item_prog_chapter = rumps.MenuItem("• Chapter: —")
         self.menu_progress.update([
             self.item_prog_bar,
             self.item_prog_pages,
+            self.item_prog_pace,
             self.item_prog_position,
             self.item_prog_chapter,
         ])
@@ -319,14 +323,20 @@ class IdriveMenuApp(rumps.App):
             return {}
         try:
             mtime = os.path.getmtime(STATUS_FILE)
-            if mtime == self._status_mtime and self.status:
-                return self.status
-            self._status_mtime = mtime
-            with open(STATUS_FILE, encoding="utf-8") as f:
-                self.status = json.load(f)
+            if mtime != self._status_mtime:
+                self._status_mtime = mtime
+                with open(STATUS_FILE, encoding="utf-8") as f:
+                    self.status = json.load(f)
         except (OSError, json.JSONDecodeError):
             pass
         return self.status
+
+    def _load_events_if_due(self) -> list:
+        now = time.time()
+        if now - self._last_events_poll < self._EVENTS_POLL_S:
+            return self._events_cache
+        self._last_events_poll = now
+        return self._load_events()
 
     def _load_events(self) -> list:
         if not os.path.exists(EVENTS_FILE):
@@ -350,18 +360,21 @@ class IdriveMenuApp(rumps.App):
         pc = int(st.get("page_count", 0) or 0)
         tp = int(st.get("total_pages", 0) or 0)
         state = st.get("state", "idle")
+        ppm = float(st.get("pages_per_min_recent", 0) or 0)
         if state == "break":
             rem = _break_remaining_iso(st.get("break_end_date") or "")
             return f"⏸ {_fmt_duration(rem)}"
         if state == "complete":
             return "✅ Done"
         if not bot_active:
-            return f"🚗 {pct:.0f}% paused"
+            base = f"🚗 {pct:.0f}%"
+            return f"{base} · {pc}/{tp}" if tp else base
         if tp:
-            return f"🚗 {pct:.0f}% · {pc}/{tp}"
+            pace = f" · {ppm:.1f}/min" if ppm > 0 else ""
+            return f"🚗 {pct:.0f}% · {pc}/{tp}{pace}"
         return f"🚗 {pct:.0f}%"
 
-    @rumps.timer(1)
+    @rumps.timer(0.5)
     def update_state(self, _):
         bot_active = self.is_bot_running()
         self.update_toggle()
@@ -407,6 +420,8 @@ class IdriveMenuApp(rumps.App):
         tp = int(st.get("total_pages", 0) or 0)
         rem = int(st.get("pages_remaining", max(0, tp - pc)))
         self.item_prog_pages.title = f"• Pages: {pc} / {tp} done · {rem} remaining"
+        pace = st.get("pace_label") or "warming up…"
+        self.item_prog_pace.title = f"• Pace: {pace}"
         self.item_prog_position.title = (
             f"• Level {st.get('current_level', 0)} · "
             f"Ch {st.get('current_chapter', 0)} · "
@@ -443,8 +458,8 @@ class IdriveMenuApp(rumps.App):
 
         self.title = self._title_from_status(st, bot_active)
 
-        # History
-        events = self._load_events()
+        # History (low frequency — avoids parsing jsonl every tick)
+        events = self._load_events_if_due()
         recent = [e for e in reversed(events) if e.get("event") not in _HISTORY_SKIP][:8]
         try:
             for k in list(self.menu_history.keys()):

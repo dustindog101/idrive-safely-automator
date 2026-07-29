@@ -12,7 +12,10 @@ from idrive.browser import (
 from idrive.config import SCROLL_KEEPALIVE_S
 from idrive.logging_util import log_event, write_status_line
 from idrive.models import CourseNode
+from idrive.status import format_work_summary, load_status, publish_heartbeat
 from idrive.video import speed_watch_video
+
+HEARTBEAT_S = 5
 
 
 async def wait_educational_timer(page, logger, seconds: float) -> None:
@@ -22,7 +25,7 @@ async def wait_educational_timer(page, logger, seconds: float) -> None:
     start = time.monotonic()
     last_scroll = start
     last_status = start
-    elapsed = 0.0
+    last_hb = start
     while time.monotonic() - start < seconds + 2:
         elapsed = time.monotonic() - start
         if elapsed >= seconds:
@@ -30,9 +33,19 @@ async def wait_educational_timer(page, logger, seconds: float) -> None:
         if time.monotonic() - last_scroll >= SCROLL_KEEPALIVE_S:
             await scroll_keepalive(page, logger)
             last_scroll = time.monotonic()
-        if time.monotonic() - last_status >= 15:
-            write_status_line(f"iDrive · reading · {elapsed:.0f}/{seconds:.0f}s")
+        if time.monotonic() - last_status >= 10:
+            st = load_status()
+            write_status_line(
+                f"iDrive · {format_work_summary(st)} · reading {elapsed:.0f}/{seconds:.0f}s"
+            )
             last_status = time.monotonic()
+        if time.monotonic() - last_hb >= HEARTBEAT_S:
+            publish_heartbeat(
+                last_step="reading",
+                last_message=f"{elapsed:.0f}/{seconds:.0f}s",
+                url=page.url,
+            )
+            last_hb = time.monotonic()
         await asyncio.sleep(1)
     logger.info(f"   Timer complete ({min(elapsed, seconds):.0f}s)")
 

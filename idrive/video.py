@@ -8,6 +8,9 @@ from playwright.async_api import Page
 
 from idrive.browser import scroll_keepalive, wait_for_next_enabled
 from idrive.config import VIDEO_PLAYBACK_RATE
+from idrive.status import format_work_summary, load_status, publish_heartbeat
+
+HEARTBEAT_S = 5
 
 
 async def _video_probe(page: Page) -> Optional[dict]:
@@ -75,6 +78,7 @@ async def speed_watch_video(
     goal = target_seconds if target_seconds > 0 else duration
     start = time.monotonic()
     last_scroll = start
+    last_hb = start
 
     while time.monotonic() - start < timeout_s:
         probe = await _video_probe(page)
@@ -86,6 +90,11 @@ async def speed_watch_video(
             if time.monotonic() - last_scroll > 90:
                 await scroll_keepalive(page, logger)
                 last_scroll = time.monotonic()
+        if time.monotonic() - last_hb >= HEARTBEAT_S:
+            st = load_status()
+            msg = f"video {probe.get('currentTime', 0):.0f}/{duration:.0f}s" if probe else "video"
+            publish_heartbeat(last_step="video", last_message=msg, url=page.url)
+            last_hb = time.monotonic()
         if await wait_for_next_enabled(page, logger, timeout_s=1, quiet=True):
             logger.info("   Next enabled during video")
             break
