@@ -1,0 +1,13 @@
+.env
+.auth_state.json
+idrive_automation.log
+idrive_bot.pid
+idrive_events.jsonl
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.playwright/
+explore_idrive_output/
+*.png
+.DS_Store

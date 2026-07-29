@@ -1,0 +1,1 @@
+"""iDriveSafely course automator package."""
