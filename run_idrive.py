@@ -95,6 +95,14 @@ async def run_session(logger) -> int:
             }
             print_banner(logger, banner_data)
             log_event("session_start", progress_id=session.progress_id, **banner_data)
+            from idrive.status import publish_from_snapshot
+
+            publish_from_snapshot(
+                snap,
+                state="running",
+                last_step="session_start",
+                last_message=banner_data.get("current_title", ""),
+            )
 
             if _break_active(snap.raw):
                 logger.info("⏸ Mandatory break active before session start")

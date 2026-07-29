@@ -87,9 +87,21 @@ def format_break_wait_line(snap: ProgressSnapshot) -> Optional[str]:
 
 
 def log_progress_snapshot(logger, snap: ProgressSnapshot, header: str = "Progress") -> None:
+    from idrive.status import format_work_summary, publish_from_snapshot
+
     bar = progress_bar(snap.complete_percent)
-    logger.info(f"  [{header}] {bar} {snap.complete_percent:.1f}%")
-    logger.info(f"  [{header}] {format_progress_line(snap)}")
+    summary = format_work_summary(
+        {
+            "page_count": snap.page_count,
+            "total_pages": snap.total_pages,
+            "pages_remaining": snap.pages_remaining,
+            "complete_percent": snap.complete_percent,
+            "progress_bar": bar,
+        }
+    )
+    logger.info(f"  [{header}] {summary}")
+    logger.info(f"  [{header}] Total work: {snap.total_pages} pages required · {snap.page_count} done · {snap.pages_remaining} remaining")
     logger.info(f"  [{header}] {format_position_line(snap)}")
     for line in format_limits_lines(snap):
         logger.info(f"  [limits] {line}")
+    publish_from_snapshot(snap, state="running", last_step=header)

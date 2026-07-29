@@ -42,6 +42,7 @@ BUILD_NUM = os.getenv("IDRIVE_BUILD_NUM", "6076.006")
 
 LOG_FILE = os.getenv("IDRIVE_LOG_FILE", os.path.join(ROOT_DIR, "idrive_automation.log"))
 EVENTS_FILE = os.getenv("IDRIVE_EVENTS_FILE", os.path.join(ROOT_DIR, "idrive_events.jsonl"))
+STATUS_FILE = os.getenv("IDRIVE_STATUS_FILE", os.path.join(ROOT_DIR, "idrive_status.json"))
 PID_FILE = os.path.join(ROOT_DIR, "idrive_bot.pid")
 
 HEADED = os.getenv("HEADED", "0") not in ("0", "false", "False")

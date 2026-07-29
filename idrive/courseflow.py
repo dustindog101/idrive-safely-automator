@@ -84,6 +84,16 @@ async def run_courseflow_loop(
             brk = format_break_wait_line(snap)
             if brk:
                 logger.info(f"⏸ {brk}")
+            from idrive.status import publish_from_snapshot
+
+            publish_from_snapshot(
+                snap,
+                state="break",
+                url=page.url,
+                session_steps=steps,
+                last_step="mandatory_break",
+                last_message=brk or "Mandatory break",
+            )
             await wait_for_break_end(snap.break_end_date or "", logger)
             continue
 
@@ -92,6 +102,9 @@ async def run_courseflow_loop(
         if snap.raw.get("isComplete"):
             logger.info("✅ Course complete")
             log_event("course_complete", progress_id=progress_id)
+            from idrive.status import publish_from_snapshot
+
+            publish_from_snapshot(snap, state="complete", last_step="course_complete")
             return "complete"
 
         write_status_line(
@@ -100,6 +113,16 @@ async def run_courseflow_loop(
         log_progress_snapshot(logger, snap, header="course")
 
         courseflow = await api.courseflow_start(progress_id)
+        from idrive.status import publish_from_snapshot
+
+        publish_from_snapshot(
+            snap,
+            state="running",
+            url=page.url,
+            session_steps=steps,
+            chapter_percent=courseflow.get("chapterCompletePercent"),
+            chapter_time_left=str(courseflow.get("chapterTimeLeft") or ""),
+        )
         nodes = api.parse_courseflow_nodes(courseflow)
         if not nodes:
             logger.warning("   courseflow/start returned no nodes")
