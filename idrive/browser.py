@@ -100,31 +100,9 @@ async def scroll_keepalive(page: Page, logger) -> None:
         logger.debug(f"   scroll err: {e}")
 
 
-async def handle_chapter_complete_if_needed(page, logger) -> bool:
-    """Advance past chapter-complete interstitial."""
-    if "/courseflow/complete/" not in page.url:
-        return False
-    logger.info("▶ Chapter complete — continuing")
-    await dismiss_modals(page, logger)
-    for sel in (
-        "[data-test=courseflow-forward]",
-        "button:has-text('Continue')",
-        "button:has-text('Next')",
-    ):
-        btn = page.locator(sel)
-        if await btn.count() and await btn.first.is_visible():
-            if await btn.first.is_disabled():
-                continue
-            await btn.first.click()
-            await page.wait_for_timeout(2500)
-            logger.info(f"   → {page.url}")
-            return True
-    return False
-
-
 async def navigate_courseflow_page(page: Page, node_id: str, logger) -> None:
-    if "/courseflow/complete/" in page.url:
-        await handle_chapter_complete_if_needed(page, logger)
+    if str(node_id).startswith("COMPLETE_"):
+        return
     target = f"{WEB_ORIGIN}/courseflow/page/{node_id}"
     if node_id and node_id not in page.url:
         logger.info(f"   Navigate → {target}")

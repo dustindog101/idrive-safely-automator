@@ -7,10 +7,10 @@ from idrive.browser import (
     BrowserSession,
     click_continue_learning,
     dismiss_modals,
-    handle_chapter_complete_if_needed,
     wait_for_break_end,
 )
 from idrive.config import MAX_STEPS, WEB_ORIGIN
+from idrive.complete import handle_complete_if_stuck, handle_complete_node, is_complete_node
 from idrive.content import handle_page_node
 from idrive.exam import detect_and_run_exam
 from idrive.logging_util import log_event, write_status_line
@@ -87,7 +87,7 @@ async def run_courseflow_loop(
             await wait_for_break_end(snap.break_end_date or "", logger)
             continue
 
-        await handle_chapter_complete_if_needed(page, logger)
+        await handle_complete_if_stuck(session, api, logger)
 
         if snap.raw.get("isComplete"):
             logger.info("✅ Course complete")
@@ -131,6 +131,15 @@ async def run_courseflow_loop(
             logger.warning("   No current node in courseflow")
             return "error"
 
+        if is_complete_node(node):
+            ok = await handle_complete_node(session, api, logger, courseflow, node)
+            if ok:
+                logger.info("  ✓ Section complete — continuing to next content")
+                continue
+            log_event("complete_stuck", node_id=node.id, url=page.url)
+            logger.error(f"   Stuck on section complete screen ({node.id})")
+            return "error"
+
         if node.type == "PAGE":
             logger.info(
                 f"── Step {steps + 1} ── PAGE · {node.title} "
@@ -157,4 +166,8 @@ async def run_courseflow_loop(
             continue
 
         logger.warning(f"   Unhandled node type={node.type} id={node.id}")
+        if "/courseflow/complete/" in page.url:
+            logger.info("   Retrying complete screen handler…")
+            if await handle_complete_if_stuck(session, api, logger, courseflow):
+                continue
         return "error"
