@@ -7,6 +7,13 @@ from datetime import date, datetime
 from typing import Any, Optional
 
 from idrive.config import EVENTS_FILE, LOG_FILE
+from idrive.models import ProgressSnapshot
+from idrive.progress_display import (
+    format_break_wait_line,
+    format_limits_lines,
+    format_progress_line,
+    progress_bar,
+)
 
 _status_active = False
 
@@ -79,16 +86,34 @@ def print_banner(logger: logging.Logger, progress: Optional[dict[str, Any]] = No
         "",
     ]
     if progress:
+        pct = float(progress.get("complete_percent", 0) or 0)
+        pages = progress.get("page_count", 0)
+        total = progress.get("total_pages", 0)
+        remaining = max(0, total - pages) if total else 0
+        bar = progress_bar(pct)
         lines.extend([
             f"  Course     : {progress.get('course_title', '—')}",
-            f"  Progress   : {progress.get('page_count', 0)}/{progress.get('total_pages', 0)} pages "
-            f"({progress.get('complete_percent', 0):.1f}%)",
-            f"  Position   : Level {progress.get('current_level')} · Ch {progress.get('current_chapter')} · "
-            f"Pg {progress.get('current_page')}",
+            f"  Progress   : {bar} {pct:.1f}%",
+            f"              : {pages}/{total} pages done · {remaining} remaining",
+            f"  Position   : Level {progress.get('current_level')} · "
+            f"Ch {progress.get('current_chapter')} · Pg {progress.get('current_page')}",
             f"  Task       : {progress.get('current_title', '—')}",
-            f"  Active today: {progress.get('active_daily_seconds', 0)}s",
-            "",
         ])
+        active = int(progress.get("active_daily_seconds", 0) or 0)
+        m, s = divmod(active, 60)
+        lines.append(f"  Active today: {m}m {s}s")
+        if progress.get("break_minutes"):
+            lines.append(
+                f"  Break rule : {progress.get('break_minutes')} min mandatory break per session limit"
+            )
+        if progress.get("active_seconds_until_break"):
+            lines.append(
+                f"  Next break : in {progress.get('active_seconds_until_break')}s of active time"
+            )
+        from idrive.config import MAX_STEPS
+        if MAX_STEPS:
+            lines.append(f"  Step limit : {MAX_STEPS} pages this session (IDRIVE_MAX_STEPS)")
+        lines.append("")
     lines.append(f"  Log file   : {LOG_FILE}")
     lines.append(f"  Events     : {EVENTS_FILE}")
     lines.append("")

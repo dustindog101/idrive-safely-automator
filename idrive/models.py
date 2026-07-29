@@ -121,7 +121,15 @@ class ProgressSnapshot:
     break_minutes: int = 0
     active_daily_seconds: int = 0
     complete_percent: float = 0.0
+    active_seconds_until_break: int = 0
+    break_seconds_until_active: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def pages_remaining(self) -> int:
+        if not self.total_pages:
+            return 0
+        return max(0, self.total_pages - self.page_count)
 
     @classmethod
     def from_progress(cls, prog: dict[str, Any], course_title: str = "") -> "ProgressSnapshot":
@@ -139,5 +147,11 @@ class ProgressSnapshot:
             break_minutes=int(prog.get("breakMinutes", 0) or 0),
             active_daily_seconds=int(prog.get("activeDailySeconds", 0) or 0),
             complete_percent=float(prog.get("completePercent", 0) or 0),
+            active_seconds_until_break=int(
+                prog.get("activeSecondsUntilBreak", 0)
+                or course.get("activeSecondsUntilBreak", 0)
+                or 0
+            ),
+            break_seconds_until_active=int(prog.get("breakSecondsUntilActive", 0) or 0),
             raw=prog,
         )

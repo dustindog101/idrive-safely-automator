@@ -90,6 +90,8 @@ async def run_session(logger) -> int:
                 "current_page": snap.current_page,
                 "current_title": snap.current_title,
                 "active_daily_seconds": snap.active_daily_seconds,
+                "break_minutes": snap.break_minutes,
+                "active_seconds_until_break": snap.active_seconds_until_break,
             }
             print_banner(logger, banner_data)
             log_event("session_start", progress_id=session.progress_id, **banner_data)

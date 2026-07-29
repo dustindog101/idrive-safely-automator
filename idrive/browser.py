@@ -231,10 +231,13 @@ def exam_question_url(
 
 
 async def wait_for_break_end(break_end_iso: str, logger) -> None:
+    import time
     from datetime import datetime, timezone
 
+    from idrive.logging_util import write_status_line
+    from idrive.progress_display import _fmt_duration
+
     try:
-        # API dates may be Zulu
         end = datetime.fromisoformat(break_end_iso.replace("Z", "+00:00"))
     except ValueError:
         logger.warning(f"   Could not parse breakEndDate: {break_end_iso}")
@@ -245,6 +248,24 @@ async def wait_for_break_end(break_end_iso: str, logger) -> None:
         return
 
     wait_s = int((end - now).total_seconds())
-    logger.info(f"⏸ Mandatory break — waiting {wait_s // 60}m {wait_s % 60}s until {break_end_iso}")
-    await asyncio.sleep(wait_s + 2)
-    logger.info("   Break ended — resuming")
+    logger.info("")
+    logger.info("╔══════════════════════════════════════════════════════════════╗")
+    logger.info("║  ⏸ MANDATORY BREAK — course limit reached                    ║")
+    logger.info("╚══════════════════════════════════════════════════════════════╝")
+    logger.info(f"  Waiting {_fmt_duration(wait_s)} until {break_end_iso}")
+    logger.info("  The bot will resume automatically when the break ends.")
+    logger.info("")
+
+    last_log = time.monotonic()
+    while True:
+        now = datetime.now(timezone.utc)
+        remaining = int((end - now).total_seconds())
+        if remaining <= 0:
+            break
+        write_status_line(f"iDrive · mandatory break · {_fmt_duration(remaining)} remaining")
+        if time.monotonic() - last_log >= 60:
+            logger.info(f"  ⏸ Break… {_fmt_duration(remaining)} remaining")
+            last_log = time.monotonic()
+        await asyncio.sleep(5)
+
+    logger.info("  ✓ Break ended — resuming course")

@@ -15,6 +15,11 @@ from idrive.content import handle_page_node
 from idrive.exam import detect_and_run_exam
 from idrive.logging_util import log_event, write_status_line
 from idrive.models import CourseNode
+from idrive.progress_display import (
+    format_break_wait_line,
+    format_progress_line,
+    log_progress_snapshot,
+)
 
 
 def _break_active(prog: dict) -> bool:
@@ -76,6 +81,9 @@ async def run_courseflow_loop(
 
         snap = await api.progress_snapshot(progress_id)
         if _break_active(snap.raw):
+            brk = format_break_wait_line(snap)
+            if brk:
+                logger.info(f"⏸ {brk}")
             await wait_for_break_end(snap.break_end_date or "", logger)
             continue
 
@@ -87,9 +95,9 @@ async def run_courseflow_loop(
             return "complete"
 
         write_status_line(
-            f"iDrive · {snap.current_title} · "
-            f"{snap.page_count}/{snap.total_pages} · {snap.complete_percent:.0f}%"
+            f"iDrive · {format_progress_line(snap)} · {snap.current_title[:40]}"
         )
+        log_progress_snapshot(logger, snap, header="course")
 
         courseflow = await api.courseflow_start(progress_id)
         nodes = api.parse_courseflow_nodes(courseflow)
@@ -98,12 +106,23 @@ async def run_courseflow_loop(
             await page.wait_for_timeout(3000)
             continue
 
+        ch_pct = courseflow.get("chapterCompletePercent")
+        ch_time = courseflow.get("chapterTimeLeft") or ""
+        ch_total = courseflow.get("totalNodeCount")
+        if ch_pct is not None:
+            pct = float(ch_pct) * 100 if float(ch_pct) <= 1 else float(ch_pct)
+            extra = f" · {ch_total} nodes in chapter" if ch_total else ""
+            logger.info(f"  [chapter] {pct:.0f}% complete · {ch_time}{extra}")
+
         test_node = _test_node(nodes)
         if test_node:
             logger.info(f"── Step {steps + 1} ── EXAM · {test_node.title}")
             result = await detect_and_run_exam(session, api, logger, courseflow=courseflow)
             if result:
                 steps += 1
+                updated = await api.progress_snapshot(progress_id)
+                logger.info(f"  ✓ Exam done — {format_progress_line(updated)}")
+                log_progress_snapshot(logger, updated, header="updated")
                 continue
             # Fall through if exam handler could not run
 
@@ -123,12 +142,18 @@ async def run_courseflow_loop(
             if not ok:
                 logger.error(f"   Failed to advance page {node.id}")
                 return "error"
+            updated = await api.progress_snapshot(progress_id)
+            logger.info(f"  ✓ Page done — {format_progress_line(updated)}")
+            log_progress_snapshot(logger, updated, header="updated")
             continue
 
         if node.type == "VIDEO":
             logger.info(f"── Step {steps + 1} ── VIDEO · {node.title}")
             await handle_page_node(page, logger, node)
             steps += 1
+            updated = await api.progress_snapshot(progress_id)
+            logger.info(f"  ✓ Video done — {format_progress_line(updated)}")
+            log_progress_snapshot(logger, updated, header="updated")
             continue
 
         logger.warning(f"   Unhandled node type={node.type} id={node.id}")
