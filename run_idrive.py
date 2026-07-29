@@ -28,6 +28,7 @@ from idrive.courseflow import run_courseflow_loop
 from idrive.errors import log_exception, log_fatal
 from idrive.logging_util import clear_status_line, log_event, print_banner, setup_logging, write_status_line
 from idrive.preflight import run_preflight
+from idrive.status import format_status_line, load_status, publish_from_snapshot
 
 
 def write_pid() -> None:
@@ -95,8 +96,6 @@ async def run_session(logger) -> int:
             }
             print_banner(logger, banner_data)
             log_event("session_start", progress_id=session.progress_id, **banner_data)
-            from idrive.status import publish_from_snapshot
-
             publish_from_snapshot(
                 snap,
                 state="running",
@@ -113,11 +112,7 @@ async def run_session(logger) -> int:
             else:
                 logger.info("▶ Mode: continuous — runs until course complete or you stop (Ctrl+C)")
 
-            write_status_line(
-                f"iDrive · {snap.current_title} · "
-                f"{snap.page_count}/{snap.total_pages} · "
-                f"{snap.complete_percent:.0f}%"
-            )
+            write_status_line(format_status_line(load_status()))
 
             logger.info("▶ Entering courseflow loop…")
             result = await run_courseflow_loop(session, api, logger)
