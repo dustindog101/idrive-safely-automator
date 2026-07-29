@@ -106,5 +106,6 @@ def log_progress_snapshot(logger, snap: ProgressSnapshot, header: str = "Progres
         logger.info(f"  [limits] {line}")
     publish_from_snapshot(snap, state="running", last_step=header)
     from idrive.status import load_status
+    from idrive.throughput import format_pace_log_line
 
     logger.info(f"  [pace] {format_pace_log_line(load_status())}")
