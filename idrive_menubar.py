@@ -405,7 +405,7 @@ class IdriveMenuApp(rumps.App):
         self.item_prog_bar.title = f"{bar} {pct:.1f}%"
         pc = int(st.get("page_count", 0) or 0)
         tp = int(st.get("total_pages", 0) or 0)
-        rem = int(st.get("pages_remaining", max(0, tp - pc))
+        rem = int(st.get("pages_remaining", max(0, tp - pc)))
         self.item_prog_pages.title = f"• Pages: {pc} / {tp} done · {rem} remaining"
         self.item_prog_position.title = (
             f"• Level {st.get('current_level', 0)} · "
